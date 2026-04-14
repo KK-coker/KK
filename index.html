@@ -1,0 +1,499 @@
+
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>稿期助手 · 灵砚</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --primary: #6366f1; --primary-light: #a5b4fc; --bg-page: #f8fafc; --surface: #ffffff;
+      --text-main: #0f172a; --text-soft: #475569; --border-light: #e2e8f0; --red-badge: #ef4444;
+      --gray-done: #94a3b8; --shadow-sm: 0 4px 12px rgba(0,0,0,0.05);
+    }
+    body {
+      font-family: system-ui, -apple-system, sans-serif; background: var(--bg-page);
+      color: var(--text-main); line-height: 1.5; min-height: 100vh; padding-bottom: 80px;
+    }
+    body[data-theme="dark"] { --bg-page: #0b1120; --surface: #1e293b; --text-main: #f1f5f9; --text-soft: #cbd5e1; --border-light: #334155; }
+    body[data-theme="forest"] { --primary: #2b7a4b; --primary-light: #6ee7b7; --bg-page: #ecfdf5; --surface: #ffffff; }
+    .app-wrapper { max-width: 500px; margin: 0 auto; padding: 16px 16px 20px; }
+    .nav-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+    .nav-header h1 { font-size: 1.8rem; font-weight: 700; background: linear-gradient(135deg, var(--primary), #8b5cf6); -webkit-background-clip: text; background-clip: text; color: transparent; }
+    .login-area { display: flex; align-items: center; gap: 10px; }
+    .avatar { width: 40px; height: 40px; border-radius: 40px; background: var(--primary-light); display: flex; align-items: center; justify-content: center; font-weight: bold; color: white; cursor: pointer; }
+    .page { display: none; } .page.active { display: block; }
+    .event-list { display: flex; flex-direction: column; gap: 12px; margin-bottom: 20px; }
+    .event-card { background: var(--surface); border-radius: 20px; padding: 16px; box-shadow: var(--shadow-sm); border: 1px solid var(--border-light); cursor: pointer; }
+    .event-header { display: flex; justify-content: space-between; align-items: center; }
+    .event-title { font-weight: 700; font-size: 1.2rem; }
+   .status-badge { font-size: 0.8rem; font-weight: 600; padding: 4px 10px; border-radius: 30px; }
+    .status-undone { background: var(--red-badge); color: white; }
+    .status-done { background: var(--gray-done); color: white; }
+    .event-deadline { color: var(--text-soft); font-size: 0.9rem; margin-top: 6px; }
+    .fab-add {
+      position: fixed; bottom: 90px; right: max(16px, calc((100% - 500px)/2 + 16px));
+      width: 60px; height: 60px; border-radius: 30px; background: var(--primary); color: white;
+      font-size: 32px; display: flex; align-items: center; justify-content: center; border: none;
+      cursor: pointer; z-index: 10; box-shadow: 0 10px 20px rgba(99,102,241,0.3);
+    }
+    .bottom-nav {
+      position: fixed; bottom: 0; left: 0; right: 0; max-width: 500px; margin: 0 auto;
+      background: var(--surface); display: flex; justify-content: space-around; padding: 10px 16px 20px;
+      border-top: 1px solid var(--border-light);
+    }
+    .nav-item { display: flex; flex-direction: column; align-items: center; font-size: 12px; color: var(--text-soft); background: none; border: none; cursor: pointer; }
+    .nav-item.active { color: var(--primary); font-weight: 600; }
+    
+    /* 登录模态框 */
+    .login-modal-overlay {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.4); backdrop-filter: blur(3px);
+      display: none; align-items: center; justify-content: center; z-index: 300; padding: 16px;
+    }
+    .login-modal-card {
+      background: var(--surface); border-radius: 28px; padding: 24px 20px; width: 100%;
+      max-width: 380px; text-align: center;
+    }
+    .login-avatar { width: 70px; height: 70px; border-radius: 50%; background: var(--primary-light); margin: 0 auto 16px; display: flex; align-items: center; justify-content: center; font-size: 36px; }
+    .login-title { font-size: 1.3rem; font-weight: 700; margin-bottom: 8px; }
+    .login-subtitle { color: var(--text-soft); margin-bottom: 24px; font-size: 0.9rem; }
+    .qq-login-btn {
+      background: #12B7F5; color: white; border: none; padding: 14px 20px; border-radius: 40px;
+      font-weight: 600; font-size: 1.1rem; width: 100%; cursor: pointer; margin-bottom: 16px;
+      display: flex; align-items: center; justify-content: center; gap: 8px;
+    }
+    .guest-login-btn { background: transparent; border: 1.5px solid var(--border-light); color: var(--text-main); padding: 12px 20px; border-radius: 40px; width: 100%; cursor: pointer; }
+    .nickname-input { width: 100%; padding: 14px 16px; border: 1.5px solid var(--border-light); border-radius: 20px; font-size: 1rem; margin-bottom: 16px; background: var(--bg-page); color: var(--text-main); }
+	  .modal-overlay {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.4); backdrop-filter: blur(3px);
+      display: none; align-items: center; justify-content: center; z-index: 100; padding: 16px;
+    }
+    .modal-card {
+      background: var(--surface); border-radius: 28px; padding: 24px 20px; width: 100%;
+      max-width: 450px; max-height: 90vh; overflow-y: auto;
+    }
+    .modal-header { font-size: 1.5rem; font-weight: 700; margin-bottom: 20px; }
+    .input-group { margin-bottom: 18px; }
+    .input-group label { display: block; font-weight: 500; margin-bottom: 6px; color: var(--text-soft); }
+    .input-group input, .input-group textarea {
+      width: 100%; padding: 14px 16px; border: 1.5px solid var(--border-light);
+      border-radius: 20px; font-size: 1rem; background: var(--bg-page); color: var(--text-main);
+    }
+    .btn { background: var(--primary); color: white; border: none; padding: 14px 20px; border-radius: 40px; font-weight: 600; width: 100%; cursor: pointer; margin-top: 8px; }
+    .btn-outline { background: transparent; border: 1.5px solid var(--border-light); color: var(--text-main); }
+    .flex-row { display: flex; gap: 12px; }
+    .remark-history { background: var(--bg-page); border-radius: 16px; padding: 12px; margin: 12px 0; }
+    
+    .image-gallery { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+    .image-thumb { width: 80px; height: 80px; object-fit: cover; border-radius: 12px; border: 1px solid var(--border-light); cursor: pointer; }
+    .image-viewer-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.9); display: none; align-items: center; justify-content: center; z-index: 200; }
+    .image-viewer-content { max-width: 90vw; max-height: 90vh; position: relative; }
+    .image-viewer-img { width: 100%; height: auto; border-radius: 16px; }
+    .image-viewer-close { position: absolute; top: -40px; right: 0; color: white; font-size: 30px; cursor: pointer; background: none; border: none; }
+    .image-viewer-download { position: absolute; bottom: -40px; left: 0; color: white; background: var(--primary); border: none; padding: 8px 16px; border-radius: 20px; cursor: pointer; }
+    .image-item { position: relative; display: inline-block; }
+    .image-delete-btn { position: absolute; top: -8px; right: -8px; background: #ef4444; color: white; border: none; width: 24px; height: 24px; border-radius: 12px; font-size: 14px; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+	    .image-retention-badge { position: absolute; bottom: 4px; left: 4px; background: rgba(0,0,0,0.6); color: white; font-size: 10px; padding: 2px 6px; border-radius: 10px; cursor: pointer; }
+    .profile-stats { background: var(--surface); border-radius: 24px; padding: 20px; }
+    .logout-btn { background: transparent; border: 1.5px solid #ef4444; color: #ef4444; padding: 12px 20px; border-radius: 40px; width: 100%; cursor: pointer; margin-top: 16px; }
+  </style>
+</head>
+<body>
+<div class="app-wrapper">
+  <div class="nav-header">
+    <h1>✍️ 稿期助手</h1>
+    <div class="login-area">
+      <div class="avatar" id="userAvatar">👤</div>
+      <button id="loginBtn" style="background:none;border:none;font-size:14px;color:var(--primary);cursor:pointer;">QQ登录</button>
+    </div>
+  </div>
+  
+  <div id="homePage" class="page active">
+    <div class="event-list" id="eventListContainer"></div>
+  </div>
+  <div id="pomodoroPage" class="page"><h2>🍅 番茄钟 (开发中)</h2></div>
+  <div id="profilePage" class="page">
+    <h2>个人主页</h2>
+    <div class="profile-stats">
+      <div style="display:flex; align-items:center; gap:12px; margin-bottom:20px;">
+        <div class="avatar" style="width:56px;height:56px;" id="profileAvatar">🐼</div>
+        <div><strong id="displayName">未登录</strong><br><span style="color:var(--text-soft);">累计完成 <span id="totalCompleted">0</span> 单</span></div>
+      </div>
+      <div class="input-group">
+        <label>🎨 主题颜色</label>
+        <select id="themeSelect">
+          <option value="light">浅色默认</option>
+          <option value="dark">深色模式</option>
+          <option value="forest">森林绿</option>
+        </select>
+      </div>
+      <button class="logout-btn" id="logoutBtn">🚪 退出登录 / 切换账号</button>
+      <p style="color:var(--text-soft);font-size:12px;margin-top:16px;text-align:center;">QQ登录 · 数据跨设备同步</p >
+    </div>
+  </div>
+</div>
+
+<div class="bottom-nav">
+  <button class="nav-item active" data-page="home">📋 事件</button>
+  <button class="nav-item" data-page="pomodoro">⏳ 番茄</button>
+  <button class="nav-item" data-page="profile">👤 我的</button>
+</div>
+
+<button class="fab-add" id="fabAddBtn">+</button>
+	<!-- QQ登录模态框 -->
+<div class="login-modal-overlay" id="loginModal">
+  <div class="login-modal-card">
+    <div class="login-avatar" id="loginAvatarPreview">🐧</div>
+    <div class="login-title" id="loginTitle">QQ 登录</div>
+    <div class="login-subtitle" id="loginSubtitle">授权后可使用云端同步</div>
+    <input type="text" id="mockNickname" class="nickname-input" placeholder="输入昵称（演示模式）" value="赶稿人">
+    <button class="qq-login-btn" id="qqLoginConfirmBtn">
+      <span>🐧</span> 模拟 QQ 登录
+    </button>
+    <button class="guest-login-btn" id="guestModeBtn">👤 游客模式（仅本地）</button>
+    <p style="color:var(--text-soft);font-size:11px;margin-top:16px;">
+      ⚠️ 当前为演示模式。真实QQ登录需部署到线上并申请AppID。
+    </p >
+  </div>
+</div>
+
+<!-- 事件编辑模态框 -->
+<div class="modal-overlay" id="eventModal">
+  <div class="modal-card">
+    <div class="modal-header" id="modalTitle">新建事件</div>
+    <form id="eventForm">
+      <input type="hidden" id="eventId" value="">
+      <div class="input-group"><label>📋 事件名称</label><input type="text" id="eventName" required placeholder="稿件/任务名称"></div>
+      <div class="input-group"><label>⏰ 截稿时间</label><input type="datetime-local" id="eventDeadline"></div>
+      <div class="input-group"><label>⏱️ 所需时间(小时)</label><input type="number" id="eventHours" step="0.5" min="0"></div>
+      <div class="input-group"><label>📝 要求备注</label><textarea id="eventRequirement" rows="2"></textarea></div>
+      <div class="input-group">
+        <label>📷 图片参考备注 (可多选)</label><input type="file" accept="image/*" id="eventImageRef" multiple>
+        <div id="refImagesContainer" class="image-gallery"></div>
+      </div>
+      <div id="eventDetailView" style="display:none;">
+        <div class="remark-history" id="detailRemarks"></div>
+        <div id="completedImagesContainer" class="image-gallery"></div>
+        <div class="input-group"><label>✏️ 完成备注 (文字)</label><textarea id="completionNote" placeholder="完成时添加备注..."></textarea></div>
+        <div class="input-group"><label>🖼️ 完成备注 (图片)</label><input type="file" accept="image/*" id="completionImage" multiple><div id="completionImagesPreview" class="image-gallery"></div></div>
+        <div style="margin:16px 0;"><label><input type="checkbox" id="markDoneCheck"> ✅ 标记为已完成</label></div>
+      </div>
+      <div class="flex-row">
+        <button type="button" class="btn-outline" id="cancelModalBtn">取消</button>
+        <button type="submit" class="btn">保存</button>
+      </div>
+      <button type="button" id="deleteEventBtn" class="btn-outline" style="margin-top:12px; color:#ef4444;">🗑️ 删除事件</button>
+    </form>
+  </div>
+</div>
+	<!-- 图片放大预览 -->
+<div class="image-viewer-overlay" id="imageViewerOverlay">
+  <div class="image-viewer-content">
+    <button class="image-viewer-close" id="closeImageViewer">&times;</button>
+    < img class="image-viewer-img" id="viewerImage" src="" alt="预览">
+    <button class="image-viewer-download" id="downloadImageBtn">⬇ 下载图片</button>
+  </div>
+</div>
+
+<script>
+  (function(){
+    // ==================== 配置区域 ====================
+    // 真实QQ登录配置（部署到线上后填写）
+    const QQ_CONFIG = {
+      appid: '',  // 在 QQ 互联申请的应用ID
+      callback: '', // 回调地址，如 https://你的域名/callback
+      enabled: false // 是否启用真实QQ登录（部署后改为 true）
+    };
+    
+    // 数据存储
+    let appState = {
+      user: null, // { id, nickname, avatar, loginType: 'qq'|'guest' }
+      events: [],
+      theme: 'light'
+    };
+    
+    let pendingRefImages = [];
+    let pendingCompletionImages = [];
+    
+    // 加载数据
+    function loadState() {
+      const saved = localStorage.getItem('gaoqi_app_data');
+      if(saved) {
+        try { 
+          const parsed = JSON.parse(saved);
+          appState = {...appState, ...parsed}; 
+        } catch(e) {}
+      }
+      appState.events = (appState.events || []).map(ev => ({
+        ...ev,
+        refImages: ev.refImages || [],
+        completedImages: ev.completedImages || []
+      }));
+      
+      applyTheme(appState.theme);
+      updateLoginUI();
+      renderEventList();
+      updateProfileStats();
+    }
+    
+    function saveState() { 
+      localStorage.setItem('gaoqi_app_data', JSON.stringify(appState)); 
+    }
+    
+    function applyTheme(theme) {
+      document.body.setAttribute('data-theme', theme);
+      appState.theme = theme;
+      saveState();
+    }
+    // 登录相关 UI
+    function updateLoginUI() {
+      const avatarEl = document.getElementById('userAvatar');
+      const profileAvatar = document.getElementById('profileAvatar');
+      const displayName = document.getElementById('displayName');
+      const loginBtn = document.getElementById('loginBtn');
+      
+      if(appState.user) {
+        avatarEl.textContent = appState.user.avatar || '👤';
+        profileAvatar.textContent = appState.user.avatar || '🐼';
+        displayName.textContent = appState.user.nickname;
+        loginBtn.textContent = appState.user.nickname;
+      } else {
+        avatarEl.textContent = '👤';
+        profileAvatar.textContent = '🐼';
+        displayName.textContent = '未登录';
+        loginBtn.textContent = 'QQ登录';
+      }
+    }
+    
+    function updateProfileStats() {
+      const completed = appState.events.filter(e => e.completed).length;
+      document.getElementById('totalCompleted').innerText = completed;
+    }
+    
+    // 登录模态框
+    const loginModal = document.getElementById('loginModal');
+    
+    function showLoginModal() {
+      loginModal.style.display = 'flex';
+    }
+    
+    function hideLoginModal() {
+      loginModal.style.display = 'none';
+    }
+    
+    // QQ登录（演示模式）
+    function mockQQLogin() {
+      const nickname = document.getElementById('mockNickname').value || 'QQ用户';
+      appState.user = {
+        id: 'qq_' + Date.now(),
+        nickname: nickname,
+        avatar: '🐧',
+        loginType: 'qq'
+      };
+      saveState();
+      updateLoginUI();
+      hideLoginModal();
+      alert(`✅ 登录成功！欢迎，${nickname}！\n（演示模式，数据保存在本地）`);
+    }
+	  // 游客模式
+    function guestMode() {
+      appState.user = {
+        id: 'guest_' + Date.now(),
+        nickname: '游客',
+        avatar: '👤',
+        loginType: 'guest'
+      };
+      saveState();
+      updateLoginUI();
+      hideLoginModal();
+      alert('👤 游客模式，数据仅保存在本设备');
+    }
+    
+    // 退出登录
+    function logout() {
+      if(confirm('确定要退出登录吗？未保存的数据可能丢失。')) {
+        appState.user = null;
+        saveState();
+        updateLoginUI();
+        alert('已退出登录');
+      }
+    }
+    
+    // 渲染事件列表
+    function renderEventList() {
+      const container = document.getElementById('eventListContainer');
+      if(!container) return;
+      const events = appState.events.sort((a,b) => new Date(a.deadline || '9999') - new Date(b.deadline || '9999'));
+      container.innerHTML = events.map(ev => {
+        const isDone = ev.completed || false;
+        return `<div class="event-card" data-id="${ev.id}">
+          <div class="event-header">
+            <span class="event-title">${ev.name || '未命名'}</span>
+            <span class="status-badge ${isDone ? 'status-done' : 'status-undone'}">${isDone ? '已完成' : '未完成'}</span>
+          </div>
+          <div class="event-deadline">⏰ ${ev.deadline ? new Date(ev.deadline).toLocaleString() : '无截止'}</div>
+          ${!isDone ? '<div style="color:var(--red-badge);font-size:0.9rem;">● 待处理</div>' : ''}
+        </div>`;
+      }).join('');
+      
+      document.querySelectorAll('.event-card').forEach(card => {
+        card.addEventListener('click', () => {
+          const event = appState.events.find(ev => ev.id === card.dataset.id);
+          if(event) openModalForEvent(event);
+        });
+      });
+    }
+    // 图片查看器
+    const viewerOverlay = document.getElementById('imageViewerOverlay');
+    const viewerImg = document.getElementById('viewerImage');
+    document.getElementById('closeImageViewer').addEventListener('click', () => viewerOverlay.style.display = 'none');
+    viewerOverlay.addEventListener('click', (e) => { if(e.target === viewerOverlay) viewerOverlay.style.display = 'none'; });
+    document.getElementById('downloadImageBtn').addEventListener('click', () => {
+      const link = document.createElement('a'); link.href = viewerImg.src; link.download = 'image_' + Date.now() + '.jpg'; link.click();
+    });
+    function showImageViewer(src) { viewerImg.src = src; viewerOverlay.style.display = 'flex'; }
+    
+    function renderRefImages(containerId, images, editable = true) {
+      const container = document.getElementById(containerId);
+      if(!container) return;
+      container.innerHTML = '';
+      images.forEach((img, idx) => {
+        const wrapper = document.createElement('div'); wrapper.className = 'image-item';
+        const thumb = document.createElement('img'); thumb.src = img.data || img; thumb.className = 'image-thumb';
+        thumb.addEventListener('click', () => showImageViewer(thumb.src));
+        wrapper.appendChild(thumb);
+        if(img.retention) {
+          const badge = document.createElement('span'); badge.className = 'image-retention-badge';
+          badge.textContent = img.retention === 'destroy' ? '🔥完成销毁' : '🔒永久';
+          wrapper.appendChild(badge);
+        }
+        if(editable) {
+          const delBtn = document.createElement('button'); delBtn.className = 'image-delete-btn'; delBtn.innerHTML = '×';
+          delBtn.addEventListener('click', (e) => { e.stopPropagation(); images.splice(idx, 1); renderRefImages(containerId, images, editable); });
+          wrapper.appendChild(delBtn);
+          const badge = wrapper.querySelector('.image-retention-badge');
+          if(badge) badge.addEventListener('click', (e) => { e.stopPropagation(); img.retention = img.retention === 'keep' ? 'destroy' : 'keep'; badge.textContent = img.retention === 'destroy' ? '🔥完成销毁' : '🔒永久'; });
+        }
+        container.appendChild(wrapper);
+      });
+    }
+    
+    const modal = document.getElementById('eventModal');
+    function openModalForEvent(event = null) {
+      pendingRefImages = []; pendingCompletionImages = [];
+      const form = document.getElementById('eventForm'); form.reset();
+      const isNew = !event;
+      document.getElementById('modalTitle').innerText = isNew ? '✨ 新建事件' : '📋 事件详情';
+      document.getElementById('eventDetailView').style.display = isNew ? 'none' : 'block';
+      document.getElementById('deleteEventBtn').style.display = isNew ? 'none' : 'block';
+      renderRefImages('refImagesContainer', [], true);
+      renderRefImages('completionImagesPreview', [], true);
+      renderRefImages('completedImagesContainer', [], false);
+		 if(event) {
+        document.getElementById('eventId').value = event.id;
+        document.getElementById('eventName').value = event.name || '';
+        document.getElementById('eventDeadline').value = event.deadline ? event.deadline.slice(0,16) : '';
+        document.getElementById('eventHours').value = event.hours || '';
+        document.getElementById('eventRequirement').value = event.requirement || '';
+        document.getElementById('markDoneCheck').checked = event.completed || false;
+        document.getElementById('completionNote').value = event.completionNote || '';
+        pendingRefImages = [...(event.refImages || [])];
+        pendingCompletionImages = [...(event.completedImages || [])];
+        renderRefImages('refImagesContainer', pendingRefImages, !event.completed);
+        renderRefImages('completedImagesContainer', event.completedImages || [], false);
+        const detailDiv = document.getElementById('detailRemarks');
+        detailDiv.innerHTML = `<strong>📌 要求备注:</strong> ${event.requirement || '无'}${event.completionNote ? '<br><br><strong>✅ 完成备注:</strong> ' + event.completionNote : ''}`;
+      } else {
+        document.getElementById('eventId').value = '';
+        document.getElementById('detailRemarks').innerHTML = '';
+      }
+      modal.style.display = 'flex';
+    }
+    
+    document.getElementById('eventImageRef').addEventListener('change', function(e) {
+      Array.from(e.target.files).forEach(file => {
+        const reader = new FileReader();
+        reader.onload = (ev) => { pendingRefImages.push({ data: ev.target.result, retention: 'keep' }); renderRefImages('refImagesContainer', pendingRefImages, true); };
+        reader.readAsDataURL(file);
+      });
+      e.target.value = '';
+    });
+	  document.getElementById('completionImage').addEventListener('change', function(e) {
+      Array.from(e.target.files).forEach(file => {
+        const reader = new FileReader();
+        reader.onload = (ev) => { pendingCompletionImages.push({ data: ev.target.result }); renderRefImages('completionImagesPreview', pendingCompletionImages, true); };
+        reader.readAsDataURL(file);
+      });
+      e.target.value = '';
+    });
+    
+    document.getElementById('fabAddBtn').addEventListener('click', () => openModalForEvent(null));
+    document.getElementById('cancelModalBtn').addEventListener('click', () => modal.style.display = 'none');
+    modal.addEventListener('click', (e) => { if(e.target === modal) modal.style.display = 'none'; });
+    
+    document.getElementById('eventForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const id = document.getElementById('eventId').value;
+      const name = document.getElementById('eventName').value;
+      const deadline = document.getElementById('eventDeadline').value;
+      const hours = document.getElementById('eventHours').value;
+      const requirement = document.getElementById('eventRequirement').value;
+      const completed = document.getElementById('markDoneCheck').checked;
+      const completionNote = document.getElementById('completionNote').value;
+      
+      if(completed) {
+        const existingEvent = id ? appState.events.find(ev => ev.id === id) : null;
+        if(!existingEvent || !existingEvent.completed) confirm('🎉 太棒了！是否要添加完成备注图片？');
+      }
+      
+      let finalRefImages = [...pendingRefImages];
+      if(completed) finalRefImages = finalRefImages.filter(img => img.retention !== 'destroy');
+      
+      const eventData = { id: id || crypto.randomUUID(), name, deadline, hours, requirement, completed, completionNote, refImages: finalRefImages, completedImages: pendingCompletionImages };
+      
+      if(id) {
+        const index = appState.events.findIndex(ev => ev.id === id);
+        if(index > -1) appState.events[index] = { ...appState.events[index], ...eventData };
+      } else {
+        appState.events.push(eventData);
+      }
+      saveState();
+      renderEventList();
+      updateProfileStats();
+      modal.style.display = 'none';
+    });
+    
+    document.getElementById('deleteEventBtn').addEventListener('click', () => {
+      const id = document.getElementById('eventId').value;
+      if(confirm('⚠️ 确定删除？')) {
+        appState.events = appState.events.filter(ev => ev.id !== id);
+        saveState(); renderEventList(); updateProfileStats(); modal.style.display = 'none';
+      }
+    });
+    
+    // 导航切换
+    document.querySelectorAll('.nav-item').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const page = btn.dataset.page;
+        document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+        document.getElementById(page + 'Page').classList.add('active');
+        document.querySelectorAll('.nav-item').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+      });
+    });
+      // 事件绑定
+    document.getElementById('loginBtn').addEventListener('click', showLoginModal);
+    document.getElementById('qqLoginConfirmBtn').addEventListener('click', mockQQLogin);
+    document.getElementById('guestModeBtn').addEventListener('click', guestMode);
+    document.getElementById('logoutBtn').addEventListener('click', logout);
+    document.getElementById('themeSelect').addEventListener('change', (e) => applyTheme(e.target.value));
+    loginModal.addEventListener('click', (e) => { if(e.target === loginModal) hideLoginModal(); });
+    
+    // 初始化
+    loadState();
+    if(!appState.user) showLoginModal();
+  })();
+</script>
+</body>
+</html>
